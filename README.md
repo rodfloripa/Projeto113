@@ -1,5 +1,3 @@
-
-
 <div align="justify">
 
 # Projeto113 — Observabilidade e Monitoramento de Agentes de IA em Tempo Real
@@ -10,19 +8,22 @@
 
 <p align="justify">O problema central abordado é a dificuldade de acompanhar, de maneira integrada, o comportamento de agentes de IA em ambientes de execução contínua. Além da qualidade das classificações, é necessário monitorar latência, consumo de tokens, custos operacionais, falhas, utilização de ferramentas, tentativas de recuperação e alterações no comportamento dos dados. Sem uma infraestrutura de observabilidade, esses problemas podem permanecer ocultos até comprometer a confiabilidade da aplicação.</p>
 
-<p align="justify">Para solucionar esse problema, a arquitetura organiza o processamento em quatro componentes principais: <code>generator</code>, responsável pela simulação de tráfego e falhas; <code>worker_drift</code>, encarregado da avaliação de embeddings e da detecção de desvios; <code>dashboard</code>, que disponibiliza a interface de monitoramento em Streamlit, na porta <code>8501</code>; e <code>Langfuse</code>, responsável pela observabilidade e pelo rastreamento das execuções, utilizando PostgreSQL e Redis como infraestrutura de apoio.</p>
+<p align="justify">Para solucionar esse problema, a arquitetura organiza o processamento em cinco componentes principais: <code>generator</code>, responsável pela simulação de tráfego e falhas; <code>worker_drift</code>, encarregado da avaliação de embeddings e da detecção de desvios; <code>dashboard</code>, que disponibiliza a interface de monitoramento em Streamlit, na porta <code>8501</code>; <code>mcp_server</code>, que expõe ferramentas via JSON-RPC/MCP com propagação de contexto W3C <code>traceparent</code> por meio do OpenTelemetry; e <code>Langfuse</code>, responsável pela observabilidade e pelo rastreamento das execuções, utilizando PostgreSQL e Redis como infraestrutura de apoio.</p>
 
-<p align="justify">Os registros operacionais são armazenados em arquivos Parquet no Amazon S3, organizados no caminho <code>s3://&lt;BUCKET&gt;/logs/**/*.parquet</code>. Os resultados das avaliações de drift são persistidos em snapshots JSON no caminho <code>s3://&lt;BUCKET&gt;/drift/*.json</code>. O DuckDB realiza consultas analíticas diretamente sobre esses arquivos, permitindo consolidar os indicadores apresentados no dashboard sem exigir a implementação de uma infraestrutura adicional de processamento analítico.</p>
+<p align="justify">Os registros operacionais são armazenados em arquivos Parquet no Amazon S3, organizados no caminho <code>s3://&lt;BUCKET&gt;/logs/**/*.parquet</code>. Os resultados das avaliações de drift são persistidos em snapshots JSON no caminho <code>s3://&lt;BUCKET&gt;/drift/*.json</code>. O DuckDB realiza consultas analíticas diretamente sobre esses arquivos, permitindo consolidar os indicadores apresentados no dashboard e atender consultas disparadas pelo servidor MCP sem exigir a implementação de uma infraestrutura adicional de processamento analítico.</p>
+
+<p align="justify">Um diferencial da implementação é a integração entre observabilidade de alto nível e rastreamento distribuído. Enquanto o Langfuse acompanha as execuções dos agentes, o servidor MCP utiliza OpenTelemetry para propagar o contexto de rastreamento até as consultas analíticas, permitindo relacionar requisições externas às operações executadas sobre os dados armazenados no S3.</p>
 
 ## 2. Arquitetura e componentes
 
-<p align="justify">A solução adota uma arquitetura modular, separando a geração de eventos, o processamento de indicadores, a persistência dos resultados e a visualização das informações. Essa organização facilita a manutenção, permite a evolução independente dos componentes e reduz o acoplamento entre a instrumentação dos agentes e a camada de monitoramento.</p>
+<p align="justify">A solução adota uma arquitetura modular, separando a geração de eventos, o processamento de indicadores, a exposição de ferramentas via MCP, a persistência dos resultados e a visualização das informações. Essa organização facilita a manutenção, permite a evolução independente dos componentes e reduz o acoplamento entre a instrumentação dos agentes e a camada de monitoramento.</p>
 
 | Componente | Responsabilidade | Tecnologia |
 |:---|:---|:---|
 | `generator` | Simulação de tráfego, eventos operacionais e falhas dos agentes. | Python |
 | `worker_drift` | Avaliação de embeddings e identificação de alterações na distribuição dos dados. | Python |
 | `dashboard` | Apresentação de KPIs, gráficos, indicadores de qualidade e alertas. | Streamlit |
+| `mcp_server` | Endpoint JSON-RPC/MCP (`POST /mcp`), ferramenta `query_recent_errors` e propagação de `traceparent`. | FastAPI, Uvicorn, OpenTelemetry |
 | `Langfuse` | Rastreamento de execuções, ferramentas, agentes e telemetria. | Langfuse |
 | Persistência | Armazenamento de eventos e snapshots de drift. | Amazon S3 |
 | Banco de dados | Persistência das informações utilizadas pelo Langfuse. | PostgreSQL |
@@ -31,15 +32,29 @@
 
 <p align="justify">A separação entre os componentes permite acompanhar tanto aspectos operacionais quanto comportamentais dos agentes. Dessa forma, o monitoramento não se limita à disponibilidade dos serviços: também contempla a qualidade das respostas, a estabilidade dos fluxos e a evolução dos dados utilizados na classificação.</p>
 
+### 2.1. Integração MCP e OpenTelemetry
+
+<p align="justify">O servidor <code>mcp_server</code> amplia a arquitetura de observabilidade ao disponibilizar uma interface HTTP compatível com JSON-RPC e com o protocolo Model Context Protocol (MCP). Seu endpoint <code>POST /mcp</code> disponibiliza a ferramenta <code>query_recent_errors</code>, permitindo consultar eventos recentes de erro diretamente na camada analítica baseada em DuckDB e Amazon S3.</p>
+
+<p align="justify">A implementação também incorpora propagação de contexto distribuído por meio do cabeçalho W3C <code>traceparent</code>. Utilizando o <code>TraceContextTextMapPropagator</code> do OpenTelemetry, o servidor extrai o contexto recebido na requisição HTTP e o utiliza para estabelecer a continuidade do rastreamento.</p>
+
+<p align="justify">Durante a execução, são criados spans específicos para representar a requisição recebida e a operação realizada pela ferramenta:</p>
+
+1. **`mcp.request`:** representa o processamento da requisição HTTP recebida pelo servidor MCP.
+2. **`mcp.tool.query_recent_errors`:** representa a execução da ferramenta responsável pela consulta de erros recentes no DuckDB sobre os dados armazenados no S3.
+
+<p align="justify">Essa abordagem permite relacionar a chamada externa à operação analítica executada, proporcionando maior visibilidade sobre o caminho percorrido pela requisição e facilitando a investigação de problemas operacionais.</p>
+
 ## 3. Estrutura de arquivos
 
-<p align="justify">O repositório apresenta uma organização compacta, concentrando os componentes responsáveis pela geração de eventos, processamento de drift, visualização das métricas, configuração dos serviços e automação da infraestrutura. Essa estrutura facilita a identificação das responsabilidades de cada arquivo e simplifica a manutenção da aplicação.</p>
+<p align="justify">O repositório apresenta uma organização compacta, concentrando os componentes responsáveis pela geração de eventos, processamento de drift, visualização das métricas, exposição MCP, configuração dos serviços e automação da infraestrutura. Essa estrutura facilita a identificação das responsabilidades de cada arquivo e simplifica a manutenção da aplicação.</p>
 
 ```text
 Projeto113/
 ├── alerts.py              # Definição e processamento dos alertas
 ├── app.py                 # Aplicação Streamlit e dashboard de observabilidade
 ├── generator.py           # Geração de tráfego, eventos e falhas simuladas
+├── mcp_server.py          # Servidor MCP com OTel e propagação de traceparent
 ├── worker_drift.py        # Processamento de embeddings e detecção de drift
 ├── Dockerfile             # Definição da imagem Docker da aplicação
 ├── docker-compose.yml     # Orquestração dos serviços e containers
@@ -56,17 +71,19 @@ Projeto113/
 
 <p align="justify"><strong>3. generator.py:</strong> simula o tráfego de execução dos agentes, produzindo eventos operacionais e cenários de falhas utilizados na avaliação da infraestrutura de observabilidade.</p>
 
-<p align="justify"><strong>4. worker_drift.py:</strong> executa o processamento relacionado à avaliação de embeddings e à identificação de alterações na distribuição dos dados, disponibilizando resultados para o monitoramento.</p>
+<p align="justify"><strong>4. mcp_server.py:</strong> implementa o endpoint HTTP <code>POST /mcp</code>, compatível com <code>tools/call</code> e com a ferramenta <code>query_recent_errors</code>. Extrai o cabeçalho W3C <code>traceparent</code> por meio do <code>TraceContextTextMapPropagator</code> e cria spans OpenTelemetry encadeados (<code>mcp.request</code> e <code>mcp.tool.query_recent_errors</code>) em torno da consulta ao DuckDB sobre os dados armazenados no S3.</p>
 
-<p align="justify"><strong>5. Dockerfile:</strong> define as instruções necessárias para construir a imagem Docker utilizada pela aplicação.</p>
+<p align="justify"><strong>5. worker_drift.py:</strong> executa o processamento relacionado à avaliação de embeddings e à identificação de alterações na distribuição dos dados, disponibilizando resultados para o monitoramento.</p>
 
-<p align="justify"><strong>6. docker-compose.yml:</strong> descreve os serviços, suas configurações e dependências, permitindo inicializar e administrar o ambiente integrado por meio do Docker Compose.</p>
+<p align="justify"><strong>6. Dockerfile:</strong> define as instruções necessárias para construir a imagem Docker utilizada pela aplicação.</p>
 
-<p align="justify"><strong>7. Makefile:</strong> centraliza os comandos de automação para provisionamento do bucket S3, configuração das variáveis de ambiente, geração de segredos e inicialização dos serviços.</p>
+<p align="justify"><strong>7. docker-compose.yml:</strong> descreve os serviços, suas configurações e dependências, permitindo inicializar e administrar o ambiente integrado por meio do Docker Compose.</p>
 
-<p align="justify"><strong>8. requirements.txt:</strong> relaciona as bibliotecas Python necessárias para execução dos componentes do projeto.</p>
+<p align="justify"><strong>8. Makefile:</strong> centraliza os comandos de automação para provisionamento do bucket S3, configuração das variáveis de ambiente, geração de segredos e inicialização dos serviços.</p>
 
-<p align="justify"><strong>9. __pycache__/:</strong> diretório gerado automaticamente pelo Python para armazenar arquivos de bytecode compilado. Não representa um componente funcional da aplicação e não deve ser versionado no Git.</p>
+<p align="justify"><strong>9. requirements.txt:</strong> relaciona as bibliotecas Python necessárias para execução dos componentes do projeto, incluindo <code>duckdb</code>, <code>fastapi</code>, <code>uvicorn</code>, <code>opentelemetry-api</code> e <code>opentelemetry-sdk</code>.</p>
+
+<p align="justify"><strong>10. __pycache__/:</strong> diretório gerado automaticamente pelo Python para armazenar arquivos de bytecode compilado. Não representa um componente funcional da aplicação e não deve ser versionado no Git.</p>
 
 ## 4. Como executar o projeto
 
@@ -105,6 +122,46 @@ make logs
 make restart-langfuse
 ```
 
+### 4.4. Validação do servidor MCP e propagação de traceparent
+
+<p align="justify">Além dos comandos de inicialização do ambiente principal, o servidor MCP pode ser iniciado individualmente para validar a exposição do endpoint HTTP, a execução da ferramenta de consulta e a propagação do contexto distribuído por meio do OpenTelemetry.</p>
+
+**Inicialização do servidor MCP:**
+
+```bash
+# Reconstrói e inicializa o serviço mcp_server.
+docker compose up -d --build mcp_server
+```
+
+**Execução de uma chamada JSON-RPC/MCP:**
+
+```bash
+# Dispara tools/call com traceparent W3C explícito.
+curl -sS -X POST http://localhost:8000/mcp \
+  -H "Content-Type: application/json" \
+  -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "query_recent_errors",
+      "arguments": {
+        "limit": 3
+      }
+    }
+  }'
+```
+
+**Verificação dos registros de rastreamento:**
+
+```bash
+# Confere os spans OpenTelemetry associados ao trace_id.
+docker compose logs --tail=80 mcp_server | grep -E "4bf92f3577b34da6a3ce929d0e0e4736|mcp\.request|mcp\.tool\.query_recent_errors"
+```
+
+<p align="justify">O teste permite verificar se o servidor recebe o contexto W3C, processa a chamada da ferramenta e registra os spans correspondentes. A utilização de um identificador de rastreamento explícito facilita a identificação da mesma execução nos registros do serviço.</p>
+
 ## 5. Referência dos alvos do Makefile
 
 <p align="justify">O <code>Makefile</code> centraliza as operações necessárias para provisionar e administrar o ambiente. A execução padrão segue uma sequência de dependências, evitando que os serviços sejam inicializados antes da preparação dos recursos e das configurações necessárias.</p>
@@ -132,6 +189,8 @@ make restart-langfuse
 3. **Credenciais AWS:** o arquivo `.env` contém informações sensíveis. Portanto, deve permanecer fora do controle de versão, com o arquivo `.env.example` disponibilizado apenas como modelo de configuração.
 
 4. **Validação antes do rebuild:** recomenda-se executar `python3 -m py_compile` sobre os arquivos Python alterados antes de reconstruir os containers, reduzindo a possibilidade de falhas decorrentes de erros de sintaxe.
+
+5. **Dependências no build do `mcp_server`:** certifique-se de que `duckdb` conste no `requirements.txt` e que o `docker-compose.yml` exponha a porta `8000:8000`, evitando falhas de importação ou indisponibilidade do endpoint `/mcp`.
 
 ## 6. Métricas e indicadores do dashboard
 
@@ -167,7 +226,7 @@ make restart-langfuse
 
 ## 7. Considerações sobre a implementação
 
-<p align="justify">Durante a implementação e os ajustes de visualização do dashboard, foram consolidados alguns cuidados técnicos importantes para garantir a consistência das consultas e a apresentação adequada dos indicadores.</p>
+<p align="justify">Durante a implementação e os ajustes de visualização do dashboard, foram consolidados alguns cuidados técnicos importantes para garantir a consistência das consultas, a integração dos serviços e a apresentação adequada dos indicadores.</p>
 
 1. **Conversão explícita de timestamps:** foram utilizados casts explícitos no DuckDB, incluindo `TRY_CAST` para os tipos `TIMESTAMPTZ` e `TIMESTAMP`, reduzindo problemas de interpretação de datas e horários durante as consultas.
 
@@ -177,16 +236,22 @@ make restart-langfuse
 
 4. **Leitura localizada:** os indicadores e elementos de visualização foram adaptados para apresentação em português, tornando o dashboard mais acessível durante a análise operacional.
 
+5. **Observabilidade híbrida (Langfuse + OTel/MCP):** o Langfuse continua responsável pelo rastreamento de alto nível das execuções, enquanto o `mcp_server` adiciona propagação W3C `traceparent` via OpenTelemetry até os spans associados às consultas no DuckDB sobre o S3.
+
 <p align="justify">Esses ajustes são importantes porque a confiabilidade de uma solução de observabilidade depende não apenas da coleta dos eventos, mas também da interpretação correta dos dados, da consistência temporal e da correspondência entre os registros armazenados e os indicadores apresentados.</p>
+
+<p align="justify">A integração MCP também amplia a capacidade de investigação operacional, pois permite disponibilizar consultas analíticas como ferramentas acessíveis por protocolo padronizado. Com a propagação de contexto, torna-se possível acompanhar a execução desde a requisição recebida pelo servidor até a operação de consulta, estabelecendo uma relação entre a utilização das ferramentas e a infraestrutura de dados.</p>
 
 ## 8. Conclusão
 
-<p align="justify">O <strong>Projeto113</strong> demonstra a implementação de uma infraestrutura integrada de observabilidade para agentes de Inteligência Artificial, combinando monitoramento operacional, avaliação de qualidade, análise de custos e detecção de drift. A integração entre Python, Streamlit, Langfuse, PostgreSQL, Redis, Amazon S3 e DuckDB permite acompanhar diferentes dimensões do ciclo de execução dos agentes, desde a geração dos eventos até a análise dos resultados.</p>
+<p align="justify">O <strong>Projeto113</strong> demonstra a implementação de uma infraestrutura integrada de observabilidade para agentes de Inteligência Artificial, combinando monitoramento operacional, avaliação de qualidade, análise de custos e detecção de drift. A integração entre Python, Streamlit, Langfuse, PostgreSQL, Redis, Amazon S3, DuckDB e um endpoint MCP instrumentado com OpenTelemetry permite acompanhar diferentes dimensões do ciclo de execução dos agentes, desde a geração dos eventos até a propagação de contexto e análise dos resultados.</p>
 
 <p align="justify">Um dos principais diferenciais da solução é a ampliação da observabilidade tradicional para contemplar aspectos específicos de sistemas multiagentes, como consumo de tokens, latência por ferramenta, eficiência dos fluxos, utilização de mecanismos de contingência e qualidade das classificações no Banking77. Essa abordagem aproxima o monitoramento da operação real dos agentes, permitindo identificar não apenas falhas de infraestrutura, mas também possíveis degradações de comportamento.</p>
 
+<p align="justify">A integração do servidor MCP com OpenTelemetry representa uma evolução importante da arquitetura. A disponibilização da ferramenta <code>query_recent_errors</code>, associada à propagação W3C <code>traceparent</code> e à criação de spans específicos, permite rastrear requisições e operações analíticas de maneira estruturada. Dessa forma, a solução combina o acompanhamento de alto nível realizado pelo Langfuse com a instrumentação de rastreamento distribuído do OpenTelemetry.</p>
+
 <p align="justify">A automação por meio do <code>Makefile</code> também contribui para a reprodutibilidade do ambiente, centralizando o provisionamento dos recursos AWS, a configuração das credenciais, a geração de segredos e a inicialização dos serviços. Como melhorias futuras, recomenda-se adicionar um alvo explícito <code>down</code>, corrigir a nomenclatura de <code>restart-langfuse</code> e incorporar verificações automatizadas de sintaxe e integridade antes da reconstrução dos containers.</p>
 
-<p align="justify">Em síntese, o projeto estabelece uma base técnica para monitoramento contínuo de agentes de IA, favorecendo a identificação antecipada de problemas, a análise de desempenho e a evolução controlada de aplicações multiagentes em ambientes de produção.</p>
+<p align="justify">Em síntese, o projeto estabelece uma base técnica para monitoramento contínuo de agentes de IA, combinando observabilidade operacional, análise de dados, detecção de drift, exposição de ferramentas via MCP e rastreamento distribuído. Essa arquitetura favorece a identificação antecipada de problemas, a análise de desempenho e a evolução controlada de aplicações multiagentes em ambientes de produção.</p>
 
 </div>
