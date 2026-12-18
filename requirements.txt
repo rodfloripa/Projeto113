@@ -1,0 +1,11 @@
+boto3
+pandas
+pyarrow
+duckdb
+streamlit
+plotly
+python-dotenv
+langfuse
+sentence-transformers
+numpy
+datasets

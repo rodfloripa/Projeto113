@@ -1,0 +1,71 @@
+services:
+  generator:
+    build: .
+    container_name: agent-generator
+    command: python generator.py
+    env_file: .env
+    depends_on:
+      - langfuse
+    restart: unless-stopped
+  dashboard:
+    build: .
+    container_name: agent-dashboard
+    command: streamlit run app.py --server.port 8501 --server.address 0.0.0.0
+    env_file: .env
+    ports:
+      - "8501:8501"
+    depends_on:
+      - generator
+    restart: unless-stopped
+  worker_drift:
+    build: .
+    container_name: agent-drift
+    command: python worker_drift.py
+    env_file: .env
+    restart: unless-stopped
+  langfuse-db:
+    image: postgres:15
+    container_name: langfuse-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - langfuse_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  langfuse-redis:
+    image: redis:7
+    container_name: langfuse-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - langfuse_redis_data:/data
+  langfuse:
+    image: langfuse/langfuse:2
+    container_name: langfuse
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@langfuse-db:5432/postgres
+      - DIRECT_URL=postgresql://postgres:postgres@langfuse-db:5432/postgres
+      - REDIS_URL=redis://langfuse-redis:6379
+      - NEXTAUTH_URL=http://localhost:3000
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - SALT=${SALT}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - TELEMETRY_ENABLED=false
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_started
+    restart: unless-stopped
+volumes:
+  langfuse_db_data:
+  langfuse_redis_data:
