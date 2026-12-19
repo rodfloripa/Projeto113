@@ -32,6 +32,12 @@
 
 <p align="justify">A separação entre os componentes permite acompanhar tanto aspectos operacionais quanto comportamentais dos agentes. Dessa forma, o monitoramento não se limita à disponibilidade dos serviços: também contempla a qualidade das respostas, a estabilidade dos fluxos e a evolução dos dados utilizados na classificação.</p>
 
+<p align="justify">O simulador de agente usa o Banking77 como uma listinha fixa de 24 frases de cliente com a intenção certa.Pra cada frase, ele roda o agente de verdade: transforma a frase em embedding, compara com 14 protótipos de intenção, chuta a intenção mais parecida, chama a tool, e salva o resultado real no S3.
+
+Exemplo:
+*Frase:* "I lost my card, what should I do?"
+*Resposta:* `lost_or_stolen_card`</p>
+
 ### 2.1. Integração MCP e OpenTelemetry
 
 <p align="justify">O servidor <code>mcp_server</code> amplia a arquitetura de observabilidade ao disponibilizar uma interface HTTP compatível com JSON-RPC e com o protocolo Model Context Protocol (MCP). Seu endpoint <code>POST /mcp</code> disponibiliza a ferramenta <code>query_recent_errors</code>, permitindo consultar eventos recentes de erro diretamente na camada analítica baseada em DuckDB e Amazon S3.</p>
