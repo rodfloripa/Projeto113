@@ -64,7 +64,6 @@ Projeto113/
 ├── docs/
 │   └── images/
 │       └── fig1.png       # Captura da tabela e árvore de spans OTel
-├── fig1.png               # Cópia da figura na raiz (avaliar remoção se redundante)
 ├── generator.py           # Geração de tráfego, eventos e falhas simuladas
 ├── mcp_server.py          # Servidor MCP com OTel e propagação de traceparent
 ├── mcp_tools_handlers.py  # Handlers das ferramentas bancárias simuladas
