@@ -10,8 +10,20 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter
 from opentelemetry.trace import Status, StatusCode
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+from mcp_tools_handlers import dispatch_banking_tool
 
 # Configuração do OpenTelemetry
+def _configure_exporters(provider):
+    otlp_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+    jsonl_path = os.getenv("OTEL_JSONL_PATH")
+    if otlp_endpoint:
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+        provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=otlp_endpoint)))
+    if jsonl_path:
+        provider.add_span_processor(BatchSpanProcessor(JsonlFileSpanExporter(jsonl_path)))
+    if not otlp_endpoint and not jsonl_path:
+        provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
+
 resource = Resource(attributes={"service.name": "projeto113-mcp-server"})
 provider = TracerProvider(resource=resource)
 provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
@@ -88,8 +100,61 @@ async def mcp_endpoint(request: Request):
                         "error": {"code": -32000, "message": str(exc)},
                     }
 
+        if method == "tools/call":
+            tool_name = params.get("name")
+            arguments = params.get("arguments", {}) or {}
+            with tracer.start_as_current_span(f"mcp.tool.{tool_name}") as tool_span:
+                tool_span.set_attribute("mcp.tool.name", str(tool_name))
+                try:
+                    res = dispatch_banking_tool(tool_name, arguments)
+                    tool_span.set_attribute("mcp.tool.ok", bool(res.get("ok", False)))
+                    tool_span.set_status(Status(StatusCode.OK))
+                    return {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {"content": [{"type": "text", "text": json.dumps(res)}]},
+                    }
+                except Exception as exc:
+                    tool_span.record_exception(exc)
+                    tool_span.set_status(Status(StatusCode.ERROR, str(exc)))
+                    return {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": {"code": -32601, "message": f"Tool não suportada ou erro: {tool_name} ({exc})"},
+                    }
+
         return {
             "jsonrpc": "2.0",
             "id": req_id,
             "error": {"code": -32601, "message": f"Método ou tool não suportado: {method}"},
         }
+
+
+import json
+import os
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter, SpanExporter, SpanExportResult
+
+class JsonlFileSpanExporter(SpanExporter):
+    def __init__(self, path: str):
+        self.path = path
+
+    def export(self, spans):
+        with open(self.path, "a", encoding="utf-8") as f:
+            for s in spans:
+                ctx = s.get_span_context()
+                parent = s.parent
+                rec = {
+                    "name": s.name,
+                    "trace_id": format(ctx.trace_id, "032x"),
+                    "span_id": format(ctx.span_id, "016x"),
+                    "parent_id": format(parent.span_id, "016x") if parent else None,
+                    "start_time_unix_nano": s.start_time,
+                    "end_time_unix_nano": s.end_time,
+                    "attributes": dict(s.attributes or {}),
+                    "status": s.status.status_code.name if s.status else None,
+                }
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        return SpanExportResult.SUCCESS
+
+    def shutdown(self):
+        pass
