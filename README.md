@@ -61,17 +61,21 @@ Projeto113/
 ├── agent_multistep.py     # Agente multi-step que encadeia chamadas MCP
 ├── alerts.py              # Definição e processamento dos alertas
 ├── app.py                 # Aplicação Streamlit e dashboard de observabilidade
+├── docs/
+│   └── images/
+│       └── fig1.png       # Captura da tabela e árvore de spans OTel
+├── fig1.png               # Cópia da figura na raiz (avaliar remoção se redundante)
 ├── generator.py           # Geração de tráfego, eventos e falhas simuladas
 ├── mcp_server.py          # Servidor MCP com OTel e propagação de traceparent
 ├── mcp_tools_handlers.py  # Handlers das ferramentas bancárias simuladas
-├── worker_drift.py        # Processamento de embeddings e detecção de drift
 ├── scripts/
 │   └── parse_traces.py    # Parser de logs OTel para JSONL, tabela e árvore
+├── worker_drift.py        # Processamento de embeddings e detecção de drift
 ├── Dockerfile             # Definição da imagem Docker da aplicação
 ├── docker-compose.yml     # Orquestração dos serviços e containers
 ├── Makefile               # Automação do provisionamento, operação e traces
-├── requirements.txt       # Dependências Python do projeto
-└── __pycache__/           # Arquivos de cache gerados pelo Python
+├── README.md              # Documentação técnica e arquitetura
+└── requirements.txt       # Dependências Python do projeto
 ```
 
 ### 3.1. Responsabilidade dos arquivos
