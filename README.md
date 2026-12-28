@@ -259,7 +259,7 @@ make traces-tree n=400
 
 ## 6. Métricas e indicadores do dashboard
 
-<p align="justify">O dashboard consolida indicadores operacionais e de qualidade, organizados em diferentes categorias. Além das métricas tradicionais de observabilidade, foram incorporados indicadores associados aos conceitos de engenharia de agentes apresentados por Michael Albada, ampliando a capacidade de identificar gargalos, instabilidades e degradações de comportamento.</p>
+<p align="justify">O dashboard consolida indicadores operacionais e de qualidade, organizados em diferentes categorias. Além das métricas tradicionais de observabilidade, foram incorporados indicadores associados aos conceitos de engenharia de agentes apresentados por Michael Albada(Construindo Aplicações com Agentes de IA: Projeto e Implementação de Sistemas Multiagentes), ampliando a capacidade de identificar gargalos, instabilidades e degradações de comportamento.</p>
 
 ### 6.1. Indicadores operacionais e de desempenho
 
