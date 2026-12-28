@@ -189,7 +189,7 @@ make traces-tree n=400
 
 <p align="center">
   <!-- Substitua o caminho abaixo pelo arquivo da imagem no repositório -->
-  <img src="docs/images/traces-table-tree.png" alt="Tabela e árvore de traces OpenTelemetry no terminal" width="900">
+  <img src="docs/images/fig1.png" alt="Tabela e árvore de traces OpenTelemetry no terminal" width="900">
 </p>
 
 <p align="center"><em>Figura 1 — Saída combinada de <code>make traces-table n=400</code> e <code>make traces-tree n=400</code> para um fluxo multi-step no servidor MCP.</em></p>
