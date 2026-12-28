@@ -152,6 +152,7 @@ make dash
 
 # Acompanha os logs do dashboard em tempo real
 make dash-logs
+```
 
 ### 4.4. Validação do servidor MCP e visualização de traces
 
