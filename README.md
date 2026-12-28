@@ -116,6 +116,75 @@ git clone https://github.com/rodfloripa/Projeto113
 cd Projeto113
 ```
 
+### 4.1.1. Configuração Segura do Arquivo `.env`
+
+<p align="justify">Para preencher o arquivo <code>.env</code> do Projeto113 com segurança, mantenha o bucket S3 e a região AWS já definidos no projeto e gere valores aleatórios fortes para os segredos utilizados pelo Langfuse e pela autenticação local. Nunca reutilize valores de exemplo ou placeholders como credenciais reais e não versione o arquivo <code>.env</code> no repositório Git.</p>
+
+#### Variáveis AWS
+
+<p align="justify">As variáveis <code>AWS_BUCKET</code> e <code>AWS_DEFAULT_REGION</code> devem manter os valores definidos na configuração atual do projeto:</p>
+
+```bash
+AWS_BUCKET=agent-monitor-634510061385-us-east-1
+AWS_DEFAULT_REGION=us-east-1
+```
+
+<p align="justify">As variáveis <code>AWS_ACCESS_KEY_ID</code> e <code>AWS_SECRET_ACCESS_KEY</code> devem conter credenciais de um usuário IAM com permissões restritas ao bucket S3 utilizado pelo projeto, evitando o uso de credenciais da conta root. Caso a máquina já esteja autenticada por meio do arquivo <code>~/.aws/credentials</code> ou do AWS SSO, e o arquivo <code>docker-compose.yml</code> não exija explicitamente essas variáveis, é possível evitar sua duplicação no arquivo <code>.env</code>.</p>
+
+#### Geração dos Segredos do Langfuse e da Autenticação Local
+
+<p align="justify">Os segredos utilizados pelo Langfuse e pela autenticação local devem ser gerados aleatoriamente, utilizando ferramentas criptográficas disponíveis no sistema operacional. O procedimento abaixo cria o arquivo <code>.env</code> diretamente no diretório do projeto, mantendo os parâmetros AWS definidos e gerando novos valores para os segredos.</p>
+
+```bash
+cd "/home/rodney/Projetos Github/agent-monitor"
+
+cat << EOF > .env
+AWS_BUCKET=agent-monitor-634510061385-us-east-1
+AWS_DEFAULT_REGION=us-east-1
+AWS_ACCESS_KEY_ID=AKIA...
+AWS_SECRET_ACCESS_KEY=...
+
+NEXTAUTH_SECRET=$(openssl rand -base64 32)
+SALT=$(openssl rand -base64 24)
+ENCRYPTION_KEY=$(openssl rand -hex 32)
+EOF
+```
+
+<p align="justify">As credenciais AWS apresentadas no exemplo devem ser substituídas por credenciais válidas da conta utilizada. Os valores dos segredos locais são gerados automaticamente pelo OpenSSL, sem a necessidade de definir manualmente strings aleatórias.</p>
+
+<p align="justify">Cada variável possui uma finalidade e um formato específico:</p>
+
+- **<code>NEXTAUTH_SECRET</code>:** segredo criptográfico utilizado pela autenticação NextAuth, gerado em formato Base64 por meio do comando <code>openssl rand -base64 32</code>.
+- **<code>SALT</code>:** valor aleatório utilizado pelo Langfuse em operações criptográficas, conforme a configuração da versão instalada. Pode ser gerado por <code>openssl rand -base64 24</code>.
+- **<code>ENCRYPTION_KEY</code>:** chave utilizada para operações de criptografia, gerada por <code>openssl rand -hex 32</code>, produzindo exatamente 32 bytes representados por 64 caracteres hexadecimais.
+
+#### Proteção e Conferência do Arquivo
+
+<p align="justify">Após a geração do arquivo <code>.env</code>, é necessário restringir suas permissões de leitura e escrita ao usuário proprietário, garantir que ele esteja protegido pelo <code>.gitignore</code> e verificar se o Git não está preparando esse arquivo para versionamento.</p>
+
+```bash
+chmod 600 .env
+
+grep -qE '^\.env$' .gitignore || echo ".env" >> .gitignore
+
+git status --short .env
+```
+
+<p align="justify">O comando <code>chmod 600</code> restringe o acesso ao arquivo, enquanto a inclusão de <code>.env</code> no <code>.gitignore</code> evita que ele seja adicionado acidentalmente ao repositório. A conferência com <code>git status</code> permite verificar a situação do arquivo em relação ao controle de versão.</p>
+
+#### Validação das Configurações do Docker Compose
+
+<p align="justify">Antes de iniciar os serviços do projeto, é importante verificar se o arquivo <code>docker-compose.yml</code> exige outras variáveis de ambiente, como <code>DATABASE_URL</code>, <code>LANGFUSE_PUBLIC_KEY</code> ou <code>LANGFUSE_SECRET_KEY</code>. Essas variáveis devem ser configuradas de acordo com os serviços efetivamente utilizados e com a versão instalada do Langfuse.</p>
+
+```bash
+docker compose config
+```
+
+<p align="justify">Após validar as configurações e confirmar que as dependências estão corretamente definidas, o ambiente pode ser iniciado por meio do comando <code>make dash</code>, conforme as instruções do <code>Makefile</code>.</p>
+```
+
+**Atenção:** para executar o bloco de geração, o diretório deve ser o mesmo em que você clonou o Projeto113.
+
 ### 4.2. Inicialização do ambiente
 
 ```bash
