@@ -58,3 +58,11 @@ traces-table:
 
 traces-tree:
 	@docker compose -f $(COMPOSE_FILE) logs --no-log-prefix --tail=$(TAIL) mcp_server | python3 scripts/parse_traces.py --format tree
+
+.PHONY: dash dash-logs
+dash:
+	docker compose up -d --build dashboard
+	@echo "Dashboard disponível em http://localhost:8501"
+
+dash-logs:
+	docker compose logs -f --tail=100 dashboard

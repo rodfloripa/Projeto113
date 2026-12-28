@@ -142,6 +142,17 @@ make logs
 make restart-langfuse
 ```
 
+Visualização do dashboard
+
+<p align="justify">Para reconstruir, iniciar o serviço <code>dashboard</code> e exibir o endereço de acesso, utilize o alvo <code>dash</code> do <code>Makefile</code>. A aplicação fica disponível em <strong><code>http://localhost:8501</code></strong>.</p>
+
+```bash
+# Reconstrói, sobe o dashboard e exibe a URL de acesso
+make dash
+
+# Acompanha os logs do dashboard em tempo real
+make dash-logs
+
 ### 4.4. Validação do servidor MCP e visualização de traces
 
 <p align="justify">Além dos comandos de inicialização do ambiente principal, o servidor MCP pode ser iniciado individualmente para validar a exposição do endpoint HTTP, a execução das ferramentas e a propagação do contexto distribuído por meio do OpenTelemetry.</p>
@@ -196,6 +207,14 @@ make traces-tree n=400
 </p>
 
 <p align="center"><em>Figura 1 — Saída combinada de <code>make traces-table n=400</code> e <code>make traces-tree n=400</code> para um fluxo multi-step no servidor MCP.</em></p>
+
+<p align="center">
+  <!-- Substitua o caminho abaixo pelo arquivo da imagem no repositório -->
+  <img src="docs/images/fig2.png" alt="Graficos" width="900">
+</p>
+
+<p align="center"><em>Figura 1 — Graficos</em></p>
+
 
 **Como interpretar a figura:**
 
