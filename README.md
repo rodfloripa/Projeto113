@@ -283,7 +283,7 @@ make traces-tree n=400
   <img src="docs/images/fig2.png" alt="Graficos" width="900">
 </p>
 
-<p align="center"><em>Figura 1 — Graficos</em></p>
+<p align="center"><em>Figura 2 — Graficos</em></p>
 
 
 **Como interpretar a figura:**
